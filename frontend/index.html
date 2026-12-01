@@ -1,0 +1,621 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PawPrint Dashboard</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22%3E%3Ctext y=%22.9em%22 font-size=%2290%22%3E🐾%3C/text%3E%3C/svg%3E">
+<style>
+  :root {
+    --bg: #f5f4ef; --panel: #ffffff; --ink: #1d2321; --muted: #69716d; --line: #e2e0d8; --soft: #f0efe9;
+    --rescue: #c2621a; --rescue-bg: #fbeee2;
+    --clinic: #1f6fb2; --clinic-bg: #e5eff8;
+    --release: #2b8049; --release-bg: #e3f2e8;
+    --ok: #2b8049; --warn: #b07200; --bad: #c0392b; --bad-bg: #fbe8e6; --idle: #b9b7ae;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #131615; --panel: #1c201f; --ink: #e7eae8; --muted: #9aa29e; --line: #2d3331; --soft: #232827;
+      --rescue: #f0a15c; --rescue-bg: #3a2919; --clinic: #70b0e8; --clinic-bg: #182a3a;
+      --release: #6cc38b; --release-bg: #183223; --ok: #6cc38b; --warn: #e3ad48; --bad: #f07a6e; --bad-bg: #3a1e1b; --idle: #4a514e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  .wrap { max-width: 1240px; margin: 0 auto; padding: 20px 16px 60px; }
+  header { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; margin-bottom: 16px; }
+  h1 { margin: 0; font-size: 22px; letter-spacing: -0.01em; }
+  h1 span { color: var(--muted); font-weight: 400; font-size: 15px; margin-left: 6px; }
+  h2 { margin: 0 0 10px; font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 16px; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  button { font: inherit; border: 1px solid var(--line); background: var(--panel); color: var(--ink); border-radius: 8px; padding: 7px 12px; cursor: pointer; }
+  button:hover:not(:disabled) { border-color: var(--muted); }
+  button:disabled { opacity: .5; cursor: not-allowed; }
+  button.primary { background: var(--ink); color: var(--bg); border-color: var(--ink); font-weight: 600; }
+  button.small { padding: 3px 9px; font-size: 12px; }
+  input::placeholder { color: var(--muted); opacity: .6; font-style: italic; }
+  input { font: inherit; width: 100%; padding: 7px 9px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--ink); }
+  label { display: block; font-size: 12px; color: var(--muted); margin: 8px 0 3px; }
+  code, .mono { font-family: var(--mono); font-size: 12px; }
+
+  /* Narration */
+  #narration { display: none; margin-bottom: 16px; border-left: 4px solid var(--ink); }
+  #narration.show { display: block; }
+  #narration .step { font-size: 12px; color: var(--muted); font-weight: 600; }
+  #narration .text { font-size: 15px; margin-top: 2px; }
+
+  /* Topology */
+  .topology svg { width: 100%; height: auto; display: block; }
+  .node rect { fill: var(--panel); stroke-width: 2; }
+  .node.rescue rect { stroke: var(--rescue); } .node.clinic rect { stroke: var(--clinic); } .node.release rect { stroke: var(--release); }
+  .node .title { font-weight: 700; font-size: 19px; fill: var(--ink); }
+  .node .sub { font-size: 13px; fill: var(--muted); font-family: var(--mono); }
+  .node .count { font-size: 14px; fill: var(--muted); }
+  .node.down rect { stroke-dasharray: 6 4; opacity: .6; }
+  .node.hit rect { animation: hit .7s ease-out; }
+  @keyframes hit { 0% { stroke-width: 6; } 100% { stroke-width: 2; } }
+  .dot { fill: var(--idle); } .dot.up { fill: var(--ok); } .dot.down { fill: var(--bad); }
+  .edge { fill: none; stroke: var(--idle); stroke-width: 2.5; transition: stroke .2s; }
+  .edge.ok, .edge.warn, .edge.bad { stroke-dasharray: 9 6; animation: flow .5s linear infinite; stroke-width: 3.5; }
+  .edge.ok { stroke: var(--ok); } .edge.warn { stroke: var(--warn); } .edge.bad { stroke: var(--bad); }
+  @keyframes flow { to { stroke-dashoffset: -15; } }
+  .edge-label { font-family: var(--mono); font-size: 13px; fill: var(--muted); paint-order: stroke; stroke: var(--panel); stroke-width: 5px; }
+  .legend { font-size: 12px; color: var(--muted); margin-top: 6px; }
+  .legend i { display: inline-block; width: 18px; height: 3px; vertical-align: middle; margin: 0 4px 0 10px; border-radius: 2px; }
+
+  /* Layout */
+  .grid { display: grid; gap: 16px; }
+  .top { grid-template-columns: 1.35fr 1fr; margin-bottom: 16px; }
+  .services { grid-template-columns: repeat(3, 1fr); margin-bottom: 16px; }
+  .bottom { grid-template-columns: 1fr 1fr; }
+  @media (max-width: 980px) { .top, .services, .bottom { grid-template-columns: 1fr; } }
+
+  /* Service cards */
+  .svc-card { border-top: 4px solid; }
+  .svc-card.rescue { border-top-color: var(--rescue); } .svc-card.clinic { border-top-color: var(--clinic); } .svc-card.release { border-top-color: var(--release); }
+  .svc-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 4px; }
+  .svc-head h3 { margin: 0; font-size: 17px; }
+  .health { font-size: 12px; color: var(--muted); }
+  .health b { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--idle); margin-right: 5px; }
+  .health.up b { background: var(--ok); } .health.down b { background: var(--bad); }
+  .health.down { color: var(--bad); }
+  .result { min-height: 20px; margin: 8px 0 0; font-size: 13px; }
+  .result.ok { color: var(--ok); } .result.err { color: var(--bad); }
+  .list { margin-top: 12px; border-top: 1px solid var(--line); max-height: 260px; overflow: auto; }
+  .item { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+  .item .meta { color: var(--muted); font-size: 12px; }
+  .empty { color: var(--muted); font-size: 13px; padding: 10px 0; }
+  .badge { font-size: 11px; font-weight: 700; padding: 2px 7px; border-radius: 999px; white-space: nowrap; letter-spacing: .02em; }
+  .b-REPORTED { background: var(--rescue-bg); color: var(--rescue); }
+  .b-CLOSED { background: var(--soft); color: var(--muted); }
+  .b-UNDER_TREATMENT { background: var(--clinic-bg); color: var(--clinic); }
+  .b-RECOVERED { background: var(--release-bg); color: var(--release); }
+  .b-RELEASED { background: var(--release-bg); color: var(--release); }
+
+  /* Journeys */
+  .journey { padding: 10px 0; border-bottom: 1px solid var(--line); }
+  .journey.flash { animation: flash 1.6s ease-out; }
+  @keyframes flash { 0% { background: var(--release-bg); } 100% { background: transparent; } }
+  .journey .who { display: flex; justify-content: space-between; gap: 8px; }
+  .journey .detail { font-size: 12px; color: var(--muted); margin-top: 2px; }
+  .stages { display: flex; margin-top: 8px; }
+  .stage { flex: 1; text-align: center; font-size: 11px; color: var(--muted); position: relative; }
+  .stage::before { content: ""; position: absolute; top: 6px; left: -50%; width: 100%; height: 2px; background: var(--line); z-index: 0; }
+  .stage:first-child::before { display: none; }
+  .stage .pip { position: relative; z-index: 1; display: block; width: 14px; height: 14px; border-radius: 50%; margin: 0 auto 3px; background: var(--panel); border: 2px solid var(--line); }
+  .stage.done { color: var(--ink); }
+  .stage.done.rescue .pip { background: var(--rescue); border-color: var(--rescue); }
+  .stage.done.clinic .pip { background: var(--clinic); border-color: var(--clinic); }
+  .stage.done.release .pip { background: var(--release); border-color: var(--release); }
+  .stage.done::before { background: var(--muted); }
+
+  /* Log */
+  #log { max-height: 460px; overflow: auto; }
+  .group { border-bottom: 1px solid var(--line); padding: 8px 0; }
+  .entry { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 13px; }
+  .entry.server { margin: 5px 0 0 18px; font-size: 12px; }
+  .entry .t { color: var(--muted); font-family: var(--mono); font-size: 11px; }
+  .who-rescue { color: var(--rescue); font-weight: 700; } .who-clinic { color: var(--clinic); font-weight: 700; }
+  .who-release { color: var(--release); font-weight: 700; } .who-browser { color: var(--muted); font-weight: 700; }
+  .pill { font-family: var(--mono); font-size: 11px; font-weight: 700; padding: 1px 7px; border-radius: 6px; }
+  .pill.ok { background: var(--release-bg); color: var(--ok); } .pill.warn { background: var(--rescue-bg); color: var(--warn); }
+  .pill.bad { background: var(--bad-bg); color: var(--bad); }
+  .note { color: var(--muted); }
+  details { width: 100%; margin-left: 18px; }
+  summary { cursor: pointer; color: var(--muted); font-size: 12px; }
+  pre { margin: 4px 0 0; padding: 8px; background: var(--soft); border-radius: 8px; font-family: var(--mono); font-size: 11.5px; white-space: pre-wrap; word-break: break-word; }
+
+  .scenario { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 9px 0; border-bottom: 1px solid var(--line); }
+  .scenario p { margin: 0; } .scenario .meta { font-size: 12px; color: var(--muted); }
+  .cmd { display: block; margin-top: 4px; padding: 6px 8px; background: var(--soft); border-radius: 6px; font-family: var(--mono); font-size: 11.5px; user-select: all; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>🐾 PawPrint <span>Wildlife Rescue Tracker: live microservice dashboard</span></h1>
+    <div class="row">
+      <button class="primary" id="demoBtn">▶ Run guided demo</button>
+      <button id="clearLogBtn">Clear log</button>
+    </div>
+  </header>
+
+  <div class="panel" id="narration"><div class="step" id="narrStep"></div><div class="text" id="narrText"></div></div>
+
+  <div class="grid top">
+    <section class="panel topology">
+      <h2>Service map: who calls whom</h2>
+      <svg viewBox="0 0 900 270" role="img" aria-label="Rescue, Clinic and Release services and the calls between them">
+        <defs>
+          <marker id="m-idle" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--idle)"/></marker>
+          <marker id="m-ok" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--ok)"/></marker>
+          <marker id="m-warn" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--warn)"/></marker>
+          <marker id="m-bad" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--bad)"/></marker>
+        </defs>
+
+        <path id="edge-clinic-rescue" class="edge" d="M362 105 L194 105" marker-end="url(#m-idle)"/>
+        <text class="edge-label" x="278" y="92" text-anchor="middle">GET /incidents/{id}</text>
+
+        <path id="edge-release-clinic" class="edge" d="M707 105 L539 105" marker-end="url(#m-idle)"/>
+        <text class="edge-label" x="623" y="92" text-anchor="middle">GET /patients/{id}</text>
+
+        <path id="edge-release-rescue" class="edge" d="M795 152 C795 250, 105 250, 105 158" marker-end="url(#m-idle)"/>
+        <text class="edge-label" x="450" y="240" text-anchor="middle">PUT /incidents/{id}/close</text>
+
+        <g class="node rescue" id="node-rescue" transform="translate(20,55)">
+          <rect width="170" height="95" rx="12"/>
+          <circle class="dot" cx="150" cy="22" r="7"/>
+          <text class="title" x="16" y="30">Rescue</text>
+          <text class="sub" x="16" y="52">:8081 /incidents</text>
+          <text class="count" x="16" y="76" id="count-rescue">-</text>
+        </g>
+        <g class="node clinic" id="node-clinic" transform="translate(365,55)">
+          <rect width="170" height="95" rx="12"/>
+          <circle class="dot" cx="150" cy="22" r="7"/>
+          <text class="title" x="16" y="30">Clinic</text>
+          <text class="sub" x="16" y="52">:8082 /patients</text>
+          <text class="count" x="16" y="76" id="count-clinic">-</text>
+        </g>
+        <g class="node release" id="node-release" transform="translate(710,55)">
+          <rect width="170" height="95" rx="12"/>
+          <circle class="dot" cx="150" cy="22" r="7"/>
+          <text class="title" x="16" y="30">Release</text>
+          <text class="sub" x="16" y="52">:8083 /releases</text>
+          <text class="count" x="16" y="76" id="count-release">-</text>
+        </g>
+      </svg>
+      <div class="legend">
+        Server-to-server calls:<i style="background:var(--ok)"></i>succeeded<i style="background:var(--warn)"></i>answered, request rejected<i style="background:var(--bad)"></i>service unreachable
+      </div>
+      <div class="legend">The browser can't see calls between services directly. The arrows are drawn from each response, and the data refresh confirms what changed.</div>
+    </section>
+
+    <section class="panel">
+      <h2>Animal journeys (data joined from all 3 services)</h2>
+      <div id="journeys"><div class="empty">No incidents yet. Report one, or run the guided demo.</div></div>
+    </section>
+  </div>
+
+  <div class="grid services">
+    <section class="panel svc-card rescue">
+      <div class="svc-head"><h3>Rescue</h3><span class="health" id="health-rescue"><b></b>checking…</span></div>
+      <form id="rescueForm">
+        <label for="r-species">Species</label><input id="r-species" placeholder="e.g. Red Fox">
+        <label for="r-location">Location</label><input id="r-location" placeholder="e.g. Riverside Park">
+        <div class="row" style="margin-top:10px"><button type="submit">Report incident</button></div>
+      </form>
+      <p class="result" id="result-rescue"></p>
+      <div class="list" id="list-rescue"></div>
+    </section>
+
+    <section class="panel svc-card clinic">
+      <div class="svc-head"><h3>Clinic</h3><span class="health" id="health-clinic"><b></b>checking…</span></div>
+      <form id="clinicForm">
+        <label for="c-incident">Incident ID <span class="note">(checked against Rescue)</span></label><input id="c-incident" type="number" min="1" placeholder="incident #">
+        <label for="c-species">Species</label><input id="c-species" placeholder="e.g. Red Fox">
+        <label for="c-treatment">Treatment</label><input id="c-treatment" placeholder="e.g. Leg splint and antibiotics">
+        <div class="row" style="margin-top:10px"><button type="submit">Admit patient</button></div>
+      </form>
+      <p class="result" id="result-clinic"></p>
+      <div class="list" id="list-clinic"></div>
+    </section>
+
+    <section class="panel svc-card release">
+      <div class="svc-head"><h3>Release</h3><span class="health" id="health-release"><b></b>checking…</span></div>
+      <form id="releaseForm">
+        <label for="l-patient">Patient ID <span class="note">(checked against Clinic)</span></label><input id="l-patient" type="number" min="1" placeholder="patient #">
+        <label for="l-site">Release site</label><input id="l-site" placeholder="e.g. Northwood Forest">
+        <div class="row" style="margin-top:10px"><button type="submit">Release animal</button></div>
+      </form>
+      <p class="result" id="result-release"></p>
+      <div class="list" id="list-release"></div>
+    </section>
+  </div>
+
+  <div class="grid bottom">
+    <section class="panel">
+      <div class="svc-head"><h2>Activity log</h2></div>
+      <div id="log"><div class="empty" id="logEmpty">Requests appear here. Server-to-server calls are indented underneath the request that triggered them.</div></div>
+    </section>
+
+    <section class="panel">
+      <h2>Try the failure cases</h2>
+      <div class="scenario">
+        <div><p>Admit a patient for an incident that doesn't exist</p><div class="meta">Clinic asks Rescue → 404 → Clinic returns <b>400 "Incident not found"</b></div></div>
+        <button class="small" data-scn="noIncident">Try</button>
+      </div>
+      <div class="scenario">
+        <div><p>Release an animal that is still under treatment</p><div class="meta">Release asks Clinic → status UNDER_TREATMENT → <b>400</b></div></div>
+        <button class="small" data-scn="notRecovered">Try</button>
+      </div>
+      <div class="scenario">
+        <div><p>Release a patient that doesn't exist</p><div class="meta">Release asks Clinic → 404 → <b>400 "Patient not found"</b></div></div>
+        <button class="small" data-scn="noPatient">Try</button>
+      </div>
+      <div class="scenario">
+        <div><p>Submit an incident with blank fields</p><div class="meta">Bean Validation (@NotBlank) → <b>400</b> with field errors</div></div>
+        <button class="small" data-scn="blank">Try</button>
+      </div>
+      <div class="scenario" style="border-bottom:0">
+        <div style="width:100%">
+          <p>Take Rescue offline, then admit a patient → <b>503</b></p>
+          <div class="meta">Run this in a terminal and watch the Rescue box turn red within a few seconds:</div>
+          <code class="cmd">kill $(lsof -ti tcp:8081 -sTCP:LISTEN)</code>
+          <div class="meta" style="margin-top:6px">Then click "Admit patient". To bring it back:</div>
+          <code class="cmd">cd ~/Projects/PawPrint/rescue-service && mvn spring-boot:run</code>
+        </div>
+      </div>
+    </section>
+  </div>
+</div>
+
+<script>
+  // Base URLs: keep in sync with each service's server.port
+  const API = { rescue: 'http://localhost:8081', clinic: 'http://localhost:8082', release: 'http://localhost:8083' };
+  const NAMES = { rescue: 'Rescue', clinic: 'Clinic', release: 'Release', browser: 'Browser' };
+  const state = { incidents: [], patients: [], releases: [], up: { rescue: null, clinic: null, release: null } };
+
+  const $ = (s) => document.querySelector(s);
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const num = (v) => (String(v).trim() === '' ? null : Number(v));
+  const now = () => new Date().toLocaleTimeString([], { hour12: false });
+  const pillClass = (status) => (status >= 200 && status < 300 ? 'ok' : status >= 500 || status === 0 ? 'bad' : 'warn');
+
+  // ---------- HTTP ----------
+  async function call(svc, method, path, body, { quiet = false } = {}) {
+    const t0 = performance.now();
+    let status = 0, data = null, error = null;
+    try {
+      const res = await fetch(API[svc] + path, {
+        method,
+        headers: body !== undefined && body !== null ? { 'Content-Type': 'application/json' } : {},
+        body: body !== undefined && body !== null ? JSON.stringify(body) : undefined,
+      });
+      status = res.status;
+      const text = await res.text();
+      try { data = text ? JSON.parse(text) : null; } catch { data = text; }
+      setUp(svc, true);
+    } catch (e) {
+      error = `${NAMES[svc]} is unreachable from the browser. Is it running?`;
+      setUp(svc, false);
+    }
+    const result = { status, data, error, ok: status >= 200 && status < 300 };
+    if (!quiet) {
+      result.group = logRequest({ svc, method, path, body, status, data, error, ms: Math.round(performance.now() - t0) });
+      hitNode(svc);
+    }
+    return result;
+  }
+
+  // ---------- Health / topology ----------
+  function setUp(svc, isUp) {
+    state.up[svc] = isUp;
+    const h = $('#health-' + svc);
+    h.className = 'health ' + (isUp ? 'up' : 'down');
+    h.innerHTML = '<b></b>' + (isUp ? 'online' : 'offline');
+    const node = $('#node-' + svc);
+    node.classList.toggle('down', !isUp);
+    node.querySelector('.dot').setAttribute('class', 'dot ' + (isUp ? 'up' : 'down'));
+  }
+  function hitNode(svc) {
+    const n = $('#node-' + svc);
+    n.classList.remove('hit'); void n.getBoundingClientRect(); n.classList.add('hit');
+  }
+  const edgeTimers = {};
+  function lightEdge(from, to, kind) {
+    const el = $(`#edge-${from}-${to}`);
+    if (!el) return;
+    el.setAttribute('class', 'edge ' + kind);
+    el.setAttribute('marker-end', `url(#m-${kind})`);
+    clearTimeout(edgeTimers[el.id]);
+    edgeTimers[el.id] = setTimeout(() => { el.setAttribute('class', 'edge'); el.setAttribute('marker-end', 'url(#m-idle)'); }, 2600);
+  }
+
+  // ---------- Log ----------
+  function logRequest({ svc, method, path, body, status, data, error, ms }) {
+    $('#logEmpty')?.remove();
+    const g = document.createElement('div');
+    g.className = 'group';
+    const statusTxt = status ? status : 'no response';
+    const msg = error || (data && data.message) || '';
+    g.innerHTML = `
+      <div class="entry">
+        <span class="t">${now()}</span>
+        <span><span class="who-browser">Browser</span> → <span class="who-${svc}">${NAMES[svc]}</span></span>
+        <code>${method} ${esc(path)}</code>
+        <span class="pill ${pillClass(status)}">${statusTxt}</span>
+        <span class="t">${ms} ms</span>
+        ${msg ? `<span class="note">${esc(msg)}</span>` : ''}
+      </div>
+      <details><summary>request / response</summary><pre>${body ? 'Request body:\n' + esc(JSON.stringify(body, null, 2)) + '\n\n' : ''}Response:\n${esc(error || JSON.stringify(data, null, 2))}</pre></details>`;
+    $('#log').prepend(g);
+    return g;
+  }
+  function server(group, from, to, method, path, outcome, kind) {
+    lightEdge(from, to, kind);
+    if (!group) return;
+    const e = document.createElement('div');
+    e.className = 'entry server';
+    e.innerHTML = `<span>↳ <span class="who-${from}">${NAMES[from]}</span> → <span class="who-${to}">${NAMES[to]}</span></span>
+      <code>${method} ${esc(path)}</code><span class="pill ${kind}">${esc(outcome)}</span>`;
+    group.insertBefore(e, group.querySelector('details'));
+  }
+
+  // ---------- Actions (each one is a real API call) ----------
+  function showResult(svc, r, okText) {
+    const el = $('#result-' + svc);
+    if (r.ok) { el.className = 'result ok'; el.textContent = '✓ ' + okText; }
+    else { el.className = 'result err'; el.textContent = '✗ ' + (r.status ? r.status + ' ' : '') + (r.error || r.data?.message || 'Request failed'); }
+  }
+
+  async function reportIncident(species, location) {
+    const r = await call('rescue', 'POST', '/incidents', { species, location });
+    showResult('rescue', r, r.ok && `Incident #${r.data.id} reported (${r.data.status})`);
+    await refresh();
+    return r;
+  }
+
+  async function admitPatient(incidentId, species, treatment) {
+    const r = await call('clinic', 'POST', '/patients', { incidentId, species, treatment });
+    const path = `/incidents/${incidentId ?? '?'}`;
+    const msg = r.data?.message || '';
+    if (r.ok) server(r.group, 'clinic', 'rescue', 'GET', path, '200: incident exists', 'ok');
+    else if (r.status === 400 && msg === 'Incident not found') server(r.group, 'clinic', 'rescue', 'GET', path, '404: so Clinic returned 400', 'warn');
+    else if (r.status === 503) server(r.group, 'clinic', 'rescue', 'GET', path, 'unreachable: so Clinic returned 503', 'bad');
+    showResult('clinic', r, r.ok && `Patient #${r.data.id} admitted (${r.data.status})`);
+    await refresh();
+    return r;
+  }
+
+  async function recoverPatient(id) {
+    const r = await call('clinic', 'PUT', `/patients/${id}/recover`);
+    showResult('clinic', r, r.ok && `Patient #${id} is ${r.data.status}`);
+    await refresh();
+    return r;
+  }
+
+  async function releasePatient(patientId, site) {
+    const patient = state.patients.find((p) => p.id === patientId);
+    const r = await call('release', 'POST', '/releases', { patientId, site });
+    const msg = r.data?.message || '';
+    const pPath = `/patients/${patientId ?? '?'}`;
+    const iPath = `/incidents/${patient ? patient.incidentId : '{id}'}/close`;
+    if (r.ok) {
+      server(r.group, 'release', 'clinic', 'GET', pPath, '200: patient RECOVERED', 'ok');
+      await sleep(450);
+      server(r.group, 'release', 'rescue', 'PUT', iPath, '200: incident CLOSED', 'ok');
+    } else if (r.status === 400 && msg === 'Patient not found') {
+      server(r.group, 'release', 'clinic', 'GET', pPath, '404: so Release returned 400', 'warn');
+    } else if (r.status === 400 && msg.includes('not recovered')) {
+      server(r.group, 'release', 'clinic', 'GET', pPath, '200, but not RECOVERED: rejected, nothing saved', 'warn');
+    } else if (r.status === 503) {
+      const clinicUp = (await call('clinic', 'GET', '/patients', null, { quiet: true })).status > 0;
+      if (!clinicUp) server(r.group, 'release', 'clinic', 'GET', pPath, 'unreachable: so Release returned 503', 'bad');
+      else {
+        server(r.group, 'release', 'clinic', 'GET', pPath, '200: patient RECOVERED', 'ok');
+        await sleep(450);
+        server(r.group, 'release', 'rescue', 'PUT', iPath, 'unreachable: release rolled back, 503', 'bad');
+      }
+    }
+    showResult('release', r, r.ok && `Release #${r.data.id} to ${r.data.site} on ${r.data.releaseDate}`);
+    await refresh();
+    return r;
+  }
+
+  // ---------- Data refresh + rendering ----------
+  async function refresh() {
+    const [i, p, r] = await Promise.all([
+      call('rescue', 'GET', '/incidents', null, { quiet: true }),
+      call('clinic', 'GET', '/patients', null, { quiet: true }),
+      call('release', 'GET', '/releases', null, { quiet: true }),
+    ]);
+    if (i.ok) state.incidents = i.data;
+    if (p.ok) state.patients = p.data;
+    if (r.ok) state.releases = r.data;
+    render();
+  }
+
+  const byIdDesc = (a, b) => b.id - a.id;
+  const badge = (s) => `<span class="badge b-${esc(s)}">${esc(String(s).replace('_', ' '))}</span>`;
+
+  function render() {
+    const { incidents, patients, releases } = state;
+    $('#count-rescue').textContent = `${incidents.length} incident${incidents.length === 1 ? '' : 's'}`;
+    $('#count-clinic').textContent = `${patients.length} patient${patients.length === 1 ? '' : 's'}`;
+    $('#count-release').textContent = `${releases.length} release${releases.length === 1 ? '' : 's'}`;
+
+    $('#list-rescue').innerHTML = incidents.length ? [...incidents].sort(byIdDesc).map((i) => `
+      <div class="item"><div><b>#${i.id}</b> ${esc(i.species)}<div class="meta">${esc(i.location)}</div></div>${badge(i.status)}</div>`).join('')
+      : '<div class="empty">No incidents</div>';
+
+    $('#list-clinic').innerHTML = patients.length ? [...patients].sort(byIdDesc).map((p) => `
+      <div class="item"><div><b>#${p.id}</b> ${esc(p.species)}<div class="meta">incident #${p.incidentId} · ${esc(p.treatment)}</div></div>
+        <div class="row">${badge(p.status)}${p.status === 'UNDER_TREATMENT' ? `<button class="small" data-recover="${p.id}">Recover</button>` : ''}</div></div>`).join('')
+      : '<div class="empty">No patients</div>';
+
+    $('#list-release').innerHTML = releases.length ? [...releases].sort(byIdDesc).map((r) => `
+      <div class="item"><div><b>#${r.id}</b> patient #${r.patientId}<div class="meta">${esc(r.site)}</div></div><span class="meta">${esc(r.releaseDate)}</span></div>`).join('')
+      : '<div class="empty">No releases</div>';
+
+    renderJourneys();
+    suggestInputs();
+  }
+
+  function renderJourneys() {
+    const { incidents, patients, releases } = state;
+    if (!incidents.length) { $('#journeys').innerHTML = '<div class="empty">No incidents yet. Report one, or run the guided demo.</div>'; return; }
+    $('#journeys').innerHTML = [...incidents].sort(byIdDesc).slice(0, 8).map((inc) => {
+      const pat = patients.filter((p) => p.incidentId === inc.id).sort(byIdDesc)[0];
+      const rel = pat && releases.find((r) => r.patientId === pat.id);
+      const stages = [
+        ['Reported', 'rescue', true],
+        ['Admitted', 'clinic', !!pat],
+        ['Recovered', 'clinic', pat?.status === 'RECOVERED'],
+        ['Released', 'release', !!rel],
+        ['Closed', 'rescue', inc.status === 'CLOSED'],
+      ];
+      const detail = [
+        `incident #${inc.id} · ${esc(inc.location)}`,
+        pat ? `patient #${pat.id} (${esc(pat.treatment)})` : null,
+        rel ? `released at ${esc(rel.site)} on ${esc(rel.releaseDate)}` : null,
+      ].filter(Boolean).join(' → ');
+      const overall = inc.status === 'CLOSED' ? 'CLOSED' : rel ? 'RELEASED' : pat ? pat.status : 'REPORTED';
+      return `<div class="journey" data-journey="${inc.id}">
+        <div class="who"><b>${esc(inc.species)}</b>${badge(overall)}</div>
+        <div class="detail">${detail}</div>
+        <div class="stages">${stages.map(([n, svc, done]) => `<div class="stage ${svc} ${done ? 'done' : ''}"><span class="pip"></span>${n}</div>`).join('')}</div>
+      </div>`;
+    }).join('');
+  }
+
+  // Pre-fill ID fields with the most sensible next value, unless the user typed something
+  function autofill(sel, value) {
+    const el = $(sel);
+    if (el.dataset.dirty === '1' || document.activeElement === el) return;
+    el.value = value ?? '';
+  }
+  function suggestInputs() {
+    const admitted = new Set(state.patients.map((p) => p.incidentId));
+    const nextInc = [...state.incidents].sort(byIdDesc).find((i) => i.status === 'REPORTED' && !admitted.has(i.id));
+    autofill('#c-incident', nextInc?.id);
+    if (nextInc) autofill('#c-species', nextInc.species);
+    const released = new Set(state.releases.map((r) => r.patientId));
+    const nextPat = [...state.patients].sort(byIdDesc).find((p) => !released.has(p.id));
+    autofill('#l-patient', nextPat?.id);
+  }
+  document.querySelectorAll('input').forEach((el) => el.addEventListener('input', () => { el.dataset.dirty = '1'; }));
+  const clean = (...sels) => sels.forEach((s) => { $(s).dataset.dirty = ''; });
+
+  // ---------- Wiring ----------
+  $('#rescueForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const r = await reportIncident($('#r-species').value, $('#r-location').value);
+    if (r.ok) { $('#r-species').value = ''; $('#r-location').value = ''; }
+  });
+  $('#clinicForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const r = await admitPatient(num($('#c-incident').value), $('#c-species').value, $('#c-treatment').value);
+    if (r.ok) { $('#c-treatment').value = ''; clean('#c-incident', '#c-species'); $('#c-species').value = ''; render(); }
+  });
+  $('#releaseForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const r = await releasePatient(num($('#l-patient').value), $('#l-site').value);
+    if (r.ok) { $('#l-site').value = ''; clean('#l-patient'); render(); }
+  });
+  $('#list-clinic').addEventListener('click', (e) => {
+    const id = e.target.dataset.recover;
+    if (id) recoverPatient(Number(id));
+  });
+  $('#clearLogBtn').addEventListener('click', () => { $('#log').innerHTML = '<div class="empty" id="logEmpty">Log cleared.</div>'; });
+
+  document.querySelectorAll('[data-scn]').forEach((b) => b.addEventListener('click', async () => {
+    const s = b.dataset.scn;
+    if (s === 'noIncident') await admitPatient(999999, 'Barn Owl', 'Wing rest');
+    if (s === 'noPatient') await releasePatient(999999, 'Nowhere');
+    if (s === 'blank') await reportIncident('', '  ');
+    if (s === 'notRecovered') {
+      let p = state.patients.find((x) => x.status === 'UNDER_TREATMENT');
+      if (!p) { // create one so the scenario always works
+        const inc = await reportIncident('Hedgehog', 'Old Mill Lane');
+        if (!inc.ok) return;
+        p = (await admitPatient(inc.data.id, 'Hedgehog', 'Rehydration')).data;
+        if (!p?.id) return;
+        await sleep(700);
+      }
+      await releasePatient(p.id, 'Meadow Edge');
+    }
+  }));
+
+  // ---------- Guided demo ----------
+  function narrate(i, total, text) {
+    $('#narration').classList.add('show');
+    $('#narrStep').textContent = i ? `Step ${i} of ${total}` : 'Guided demo';
+    $('#narrText').innerHTML = text;
+  }
+  function resetForms() {
+    document.querySelectorAll('form input').forEach((el) => { el.value = ''; el.dataset.dirty = ''; });
+    render();
+  }
+  async function typeInto(sel, value) { const el = $(sel); el.value = value; el.dataset.dirty = '1'; await sleep(250); }
+
+  $('#demoBtn').addEventListener('click', async () => {
+    const btn = $('#demoBtn');
+    btn.disabled = true;
+    const ctx = {};
+    const pause = 2400;
+    const steps = [
+      ['A ranger reports an injured <b>Red Fox</b>. The browser calls <b>Rescue</b> directly, and the incident starts as <b>REPORTED</b>.', async () => {
+        await typeInto('#r-species', 'Red Fox'); await typeInto('#r-location', 'Riverside Park');
+        const r = await reportIncident('Red Fox', 'Riverside Park');
+        $('#r-species').value = $('#r-location').value = ''; clean('#r-species', '#r-location');
+        ctx.incidentId = r.data?.id; return r.ok;
+      }],
+      ['The fox is admitted to the <b>Clinic</b>. Before saving, Clinic calls <b>Rescue</b> server-to-server to check the incident exists (watch the arrow).', async () => {
+        await typeInto('#c-incident', ctx.incidentId); await typeInto('#c-species', 'Red Fox'); await typeInto('#c-treatment', 'Leg splint and antibiotics');
+        const r = await admitPatient(ctx.incidentId, 'Red Fox', 'Leg splint and antibiotics');
+        $('#c-treatment').value = ''; clean('#c-incident', '#c-species', '#c-treatment');
+        ctx.patientId = r.data?.id; return r.ok;
+      }],
+      ['Someone tries to release the fox <b>too early</b>. Release asks <b>Clinic</b> for the patient, sees <b>UNDER_TREATMENT</b>, and rejects it with <b>400</b>.', async () => {
+        await typeInto('#l-patient', ctx.patientId); await typeInto('#l-site', 'Northwood Forest');
+        const r = await releasePatient(ctx.patientId, 'Northwood Forest');
+        return r.status === 400;
+      }],
+      ['The vet marks the fox <b>RECOVERED</b> in the Clinic.', async () => (await recoverPatient(ctx.patientId)).ok],
+      ['Now the release succeeds. Release checks <b>Clinic</b> (RECOVERED ✓), saves the release with today\'s date, then calls <b>Rescue</b> to close the incident.', async () => {
+        await typeInto('#l-patient', ctx.patientId); await typeInto('#l-site', 'Northwood Forest');
+        const r = await releasePatient(ctx.patientId, 'Northwood Forest');
+        $('#l-site').value = ''; clean('#l-patient', '#l-site');
+        return r.ok;
+      }],
+      ['We read the incident back from <b>Rescue</b>: it is now <b>CLOSED</b>, but this page never closed it. The Release service did. The fox\'s journey is complete 🦊', async () => {
+        const r = await call('rescue', 'GET', `/incidents/${ctx.incidentId}`);
+        await refresh();
+        const row = document.querySelector(`[data-journey="${ctx.incidentId}"]`);
+        row?.classList.add('flash');
+        return r.ok && r.data.status === 'CLOSED';
+      }],
+    ];
+    try {
+      for (let i = 0; i < steps.length; i++) {
+        narrate(i + 1, steps.length, steps[i][0]);
+        await sleep(900);
+        const ok = await steps[i][1]();
+        resetForms();
+        if (!ok) { narrate(0, 0, '⚠️ The demo stopped because a step did not go as expected. Check that all three services show <b>online</b>, then look at the activity log.'); return; }
+        await sleep(pause);
+      }
+      narrate(0, 0, '✅ Demo complete. Every step above was a real HTTP call. Now try the failure cases on the right, including taking Rescue offline to see the <b>503</b>.');
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
+  refresh();
+  setInterval(refresh, 3000);
+</script>
+</body>
+</html>

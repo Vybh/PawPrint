@@ -1,0 +1,376 @@
+{
+  "info": {
+    "name": "PawPrint - Wildlife Rescue Tracker",
+    "description": "Full rescue -> clinic -> release flow. Run the requests in order (or use Collection Runner).",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "1. Create incident (Rescue)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{rescueUrl}}/incidents",
+          "host": [
+            "{{rescueUrl}}"
+          ],
+          "path": [
+            "incidents"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"species\": \"Red Fox\",\n  \"location\": \"Riverside Park\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 201\", () => pm.response.to.have.status(201));",
+              "const b = pm.response.json();",
+              "pm.collectionVariables.set(\"incidentId\", b.id);",
+              "pm.test(\"Status REPORTED\", () => pm.expect(b.status).to.eql(\"REPORTED\"));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "2. Create patient (Clinic)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{clinicUrl}}/patients",
+          "host": [
+            "{{clinicUrl}}"
+          ],
+          "path": [
+            "patients"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"incidentId\": {{incidentId}},\n  \"species\": \"Red Fox\",\n  \"treatment\": \"Leg splint and antibiotics\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 201\", () => pm.response.to.have.status(201));",
+              "const b = pm.response.json();",
+              "pm.collectionVariables.set(\"patientId\", b.id);",
+              "pm.test(\"Status UNDER_TREATMENT\", () => pm.expect(b.status).to.eql(\"UNDER_TREATMENT\"));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "3. Release before recovery - expect 400 (Release)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{releaseUrl}}/releases",
+          "host": [
+            "{{releaseUrl}}"
+          ],
+          "path": [
+            "releases"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"patientId\": {{patientId}},\n  \"site\": \"Northwood Forest\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 400\", () => pm.response.to.have.status(400));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "4. Recover patient (Clinic)",
+      "request": {
+        "method": "PUT",
+        "header": [],
+        "url": {
+          "raw": "{{clinicUrl}}/patients/{{patientId}}/recover",
+          "host": [
+            "{{clinicUrl}}"
+          ],
+          "path": [
+            "patients",
+            "{{patientId}}",
+            "recover"
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"Status RECOVERED\", () => pm.expect(pm.response.json().status).to.eql(\"RECOVERED\"));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "5. Release (Release)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{releaseUrl}}/releases",
+          "host": [
+            "{{releaseUrl}}"
+          ],
+          "path": [
+            "releases"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"patientId\": {{patientId}},\n  \"site\": \"Northwood Forest\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 201\", () => pm.response.to.have.status(201));",
+              "const b = pm.response.json();",
+              "pm.collectionVariables.set(\"releaseId\", b.id);",
+              "pm.test(\"Has releaseDate\", () => pm.expect(b.releaseDate).to.be.a(\"string\"));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "6. Confirm incident CLOSED (Rescue)",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{rescueUrl}}/incidents/{{incidentId}}",
+          "host": [
+            "{{rescueUrl}}"
+          ],
+          "path": [
+            "incidents",
+            "{{incidentId}}"
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"Status CLOSED\", () => pm.expect(pm.response.json().status).to.eql(\"CLOSED\"));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "7. Get release (Release)",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{releaseUrl}}/releases/{{releaseId}}",
+          "host": [
+            "{{releaseUrl}}"
+          ],
+          "path": [
+            "releases",
+            "{{releaseId}}"
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "8. List incidents (Rescue)",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{rescueUrl}}/incidents",
+          "host": [
+            "{{rescueUrl}}"
+          ],
+          "path": [
+            "incidents"
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "9. List patients (Clinic)",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{clinicUrl}}/patients",
+          "host": [
+            "{{clinicUrl}}"
+          ],
+          "path": [
+            "patients"
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "10. List releases (Release)",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{releaseUrl}}/releases",
+          "host": [
+            "{{releaseUrl}}"
+          ],
+          "path": [
+            "releases"
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));"
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "variable": [
+    {
+      "key": "rescueUrl",
+      "value": "http://localhost:8081"
+    },
+    {
+      "key": "clinicUrl",
+      "value": "http://localhost:8082"
+    },
+    {
+      "key": "releaseUrl",
+      "value": "http://localhost:8083"
+    },
+    {
+      "key": "incidentId",
+      "value": "1"
+    },
+    {
+      "key": "patientId",
+      "value": "1"
+    },
+    {
+      "key": "releaseId",
+      "value": "1"
+    }
+  ]
+}

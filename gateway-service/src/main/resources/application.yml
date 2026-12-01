@@ -1,0 +1,36 @@
+server:
+  port: 8084
+
+spring:
+  application:
+    name: gateway-service
+  cloud:
+    gateway:
+      routes:
+        - id: rescue-service
+          uri: ${RESCUE_SERVICE_URL:http://localhost:8081}
+          predicates:
+            - Path=/incidents/**
+        - id: clinic-service
+          uri: ${CLINIC_SERVICE_URL:http://localhost:8082}
+          predicates:
+            - Path=/patients/**
+        - id: release-service
+          uri: ${RELEASE_SERVICE_URL:http://localhost:8083}
+          predicates:
+            - Path=/releases/**
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+
+pawprint:
+  jwt:
+    # 32+ char secret; override with the JWT_SECRET env var / k8s Secret in every real deployment.
+    secret: ${JWT_SECRET:change-this-demo-secret-change-this-demo-secret}
+    expiration-ms: ${JWT_EXPIRATION_MS:3600000}
+  auth:
+    username: ${GATEWAY_AUTH_USERNAME:admin}
+    password: ${GATEWAY_AUTH_PASSWORD:admin123}

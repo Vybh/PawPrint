@@ -1,0 +1,79 @@
+# The single entry point into the cluster. Every request for /incidents, /patients, or
+# /releases is routed through here, and the gateway rejects anything without a valid JWT
+# before it ever reaches a backend service (see AuthenticationFilter in gateway-service).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: gateway-service
+  namespace: pawprint
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: gateway-service
+  template:
+    metadata:
+      labels:
+        app: gateway-service
+    spec:
+      containers:
+        - name: gateway-service
+          image: pawprint/gateway-service:latest
+          imagePullPolicy: Never
+          ports:
+            - containerPort: 8084
+          env:
+            - name: RESCUE_SERVICE_URL
+              value: http://rescue-service:8081
+            - name: CLINIC_SERVICE_URL
+              value: http://clinic-service:8082
+            - name: RELEASE_SERVICE_URL
+              value: http://release-service:8083
+            - name: JWT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: gateway-secret
+                  key: JWT_SECRET
+            - name: GATEWAY_AUTH_USERNAME
+              valueFrom:
+                secretKeyRef:
+                  name: gateway-secret
+                  key: GATEWAY_AUTH_USERNAME
+            - name: GATEWAY_AUTH_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: gateway-secret
+                  key: GATEWAY_AUTH_PASSWORD
+          readinessProbe:
+            httpGet:
+              path: /actuator/health
+              port: 8084
+            initialDelaySeconds: 20
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /actuator/health
+              port: 8084
+            initialDelaySeconds: 35
+            periodSeconds: 15
+          resources:
+            requests:
+              cpu: 200m
+              memory: 384Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: gateway-service
+  namespace: pawprint
+spec:
+  type: NodePort
+  selector:
+    app: gateway-service
+  ports:
+    - port: 8084
+      targetPort: 8084
+      nodePort: 30080
