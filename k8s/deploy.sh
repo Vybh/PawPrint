@@ -1,6 +1,13 @@
 #!/usr/bin/env bash
-# Builds all four PawPrint services' Docker images straight into Minikube's Docker daemon
-# (no registry needed) and applies every manifest in this directory.
+# Builds all four PawPrint services' Docker images with the host's Docker daemon, loads
+# them into Minikube with `minikube image load` (no registry needed), and applies every
+# manifest in this directory.
+#
+# Note: this intentionally does NOT use `eval $(minikube docker-env)` + `docker build` -
+# on a containerd-runtime Minikube (the default on newer minikube/Docker Desktop setups),
+# that docker-env is an experimental SSH shim that breaks buildx ("404 page not found").
+# Building on the host and `minikube image load`-ing works regardless of the cluster's
+# container runtime.
 #
 # Prerequisites: minikube (started: `minikube start`), kubectl, docker, mvn.
 set -euo pipefail
@@ -17,13 +24,16 @@ for svc in "${SERVICES[@]}"; do
   (cd "$svc" && mvn -q clean package -DskipTests)
 done
 
-echo "==> Pointing this shell's Docker CLI at Minikube's Docker daemon"
-eval "$(minikube docker-env)"
-
-echo "==> Building images inside Minikube"
+echo "==> Building images with the host Docker daemon"
 for svc in "${SERVICES[@]}"; do
   echo "--- pawprint/$svc:latest ---"
   docker build -t "pawprint/$svc:latest" "./$svc"
+done
+
+echo "==> Loading images into Minikube"
+for svc in "${SERVICES[@]}"; do
+  echo "--- pawprint/$svc:latest ---"
+  minikube image load "pawprint/$svc:latest"
 done
 
 echo "==> Applying namespace"
